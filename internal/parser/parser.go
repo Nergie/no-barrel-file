@@ -149,6 +149,12 @@ func (parser *Parser) BarrelMaps(resolver resolver.Resolver) (map[string]struct{
 				matches := ExportLineWithModuleRX.FindAllStringSubmatch(string(contents), -1)
 				for _, match := range matches {
 					if len(match) > 1 {
+						// A name re-exported from a package or a path alias has no path relative to
+						// the barrel, so its importers keep importing it from the barrel.
+						if isNonRelativeSpecifier(match[3]) || isNonRelativeSpecifier(match[5]) {
+							continue
+						}
+
 						barrelPathExistenceMap[barrelDirAlias.FullPath] = struct{}{}
 						barrelPathExistenceMap[barrelDir] = struct{}{}
 
@@ -246,6 +252,12 @@ func getBarrelModuleResolverMapValue(barrelModuleResolverMap *map[string]ModuleR
 	}
 
 	return currentBarrelModuleResolverMapValue
+}
+
+// isNonRelativeSpecifier reports whether a module specifier names a package or a path alias
+// ("react", "@scope/pkg", "@/components") rather than a relative file.
+func isNonRelativeSpecifier(specifier string) bool {
+	return specifier != "" && !strings.HasPrefix(specifier, ".")
 }
 
 func (parser *Parser) IsSupportedFileExtension(path string) bool {
