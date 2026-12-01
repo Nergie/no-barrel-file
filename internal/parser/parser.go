@@ -173,13 +173,13 @@ func (parser *Parser) BarrelMaps(resolver resolver.Resolver) (map[string]struct{
 
 						exportModulePath := modulePath
 						if match[3] != "" {
-							exportModulePath = normalizeIndexModulePath(filepath.Dir(path), match[3], parser.extensions, barrelDirsWithModulePaths)
+							exportModulePath = reexportModulePath(barrelDir, path, match[3], parser.extensions, barrelDirsWithModulePaths)
 							parts := strings.Split(moduleName, " as ")
 							if len(parts) == 2 {
 								moduleName = strings.TrimSpace(parts[1])
 							}
 						} else if match[5] != "" {
-							exportModulePath = normalizeIndexModulePath(filepath.Dir(path), match[5], parser.extensions, barrelDirsWithModulePaths)
+							exportModulePath = reexportModulePath(barrelDir, path, match[5], parser.extensions, barrelDirsWithModulePaths)
 						}
 
 						moduleNameBeforeRenaming := getModuleNameBeforeRenaming(exportKind, match[0], path, parser.extensions)
@@ -372,6 +372,19 @@ func normalizeIndexModulePath(sourceDir string, modulePath string, extensions []
 	}
 
 	return moduleDir
+}
+
+// reexportModulePath resolves a re-export specifier, which is relative to the file it appears in
+// (possibly a nested barrel below barrelDir), to a module path relative to barrelDir.
+func reexportModulePath(barrelDir string, filePath string, specifier string, extensions []string, barrelDirsWithModulePaths map[string][]string) string {
+	fileDir := filepath.Dir(filePath)
+	modulePath := normalizeIndexModulePath(fileDir, specifier, extensions, barrelDirsWithModulePaths)
+	relativePath, err := filepath.Rel(barrelDir, filepath.Join(fileDir, modulePath))
+	if err != nil {
+		return modulePath
+	}
+
+	return relativePath
 }
 
 func normalizeIndexModulePaths(barrelDirsWithModulePaths *map[string][]string, extensions []string) {
