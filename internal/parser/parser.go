@@ -149,6 +149,12 @@ func (parser *Parser) BarrelMaps(resolver resolver.Resolver) (map[string]struct{
 				matches := ExportLineWithModuleRX.FindAllStringSubmatch(string(contents), -1)
 				for _, match := range matches {
 					if len(match) > 1 {
+						// A name re-exported from a package or a path alias has no path relative to
+						// the barrel, so its importers keep importing it from the barrel.
+						if isNonRelativeSpecifier(match[3]) || isNonRelativeSpecifier(match[5]) {
+							continue
+						}
+
 						barrelPathExistenceMap[barrelDirAlias.FullPath] = struct{}{}
 						barrelPathExistenceMap[barrelDir] = struct{}{}
 
@@ -186,8 +192,7 @@ func (parser *Parser) BarrelMaps(resolver resolver.Resolver) (map[string]struct{
 
 						aliasKey := filepath.Join(barrelDirAlias.FullPath, moduleName)
 						directKey := filepath.Join(barrelDir, moduleName)
-						moduleExtension := filepath.Ext(exportModulePath)
-						modulePathWithoutExtension := exportModulePath[0 : len(exportModulePath)-len(moduleExtension)]
+						modulePathWithoutExtension := trimSourceExtension(exportModulePath, parser.extensions)
 						barrelModuleResolverMapValue := ModuleResolverMapValue{
 							Kind:             exportKind,
 							OriginModuleName: moduleNameBeforeRenaming,
@@ -248,6 +253,12 @@ func getBarrelModuleResolverMapValue(barrelModuleResolverMap *map[string]ModuleR
 	return currentBarrelModuleResolverMapValue
 }
 
+// isNonRelativeSpecifier reports whether a module specifier names a package or a path alias
+// ("react", "@scope/pkg", "@/components") rather than a relative file.
+func isNonRelativeSpecifier(specifier string) bool {
+	return specifier != "" && !strings.HasPrefix(specifier, ".")
+}
+
 func (parser *Parser) IsSupportedFileExtension(path string) bool {
 	return isSupportedFileExtension(path, parser.extensions)
 }
@@ -260,6 +271,18 @@ func isSupportedFileExtension(path string, extensions []string) bool {
 	}
 
 	return false
+}
+
+// trimSourceExtension removes a configured source extension from a module path. Unlike
+// filepath.Ext, it leaves a dotted basename such as "./user.service" intact.
+func trimSourceExtension(modulePath string, extensions []string) string {
+	for _, extension := range extensions {
+		if strings.HasSuffix(modulePath, extension) {
+			return strings.TrimSuffix(modulePath, extension)
+		}
+	}
+
+	return modulePath
 }
 
 func (parser *Parser) getBarrelDirsWithModulePaths() map[string][]string {
