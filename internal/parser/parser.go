@@ -192,8 +192,7 @@ func (parser *Parser) BarrelMaps(resolver resolver.Resolver) (map[string]struct{
 
 						aliasKey := filepath.Join(barrelDirAlias.FullPath, moduleName)
 						directKey := filepath.Join(barrelDir, moduleName)
-						moduleExtension := filepath.Ext(exportModulePath)
-						modulePathWithoutExtension := exportModulePath[0 : len(exportModulePath)-len(moduleExtension)]
+						modulePathWithoutExtension := trimSourceExtension(exportModulePath, parser.extensions)
 						barrelModuleResolverMapValue := ModuleResolverMapValue{
 							Kind:             exportKind,
 							OriginModuleName: moduleNameBeforeRenaming,
@@ -272,6 +271,18 @@ func isSupportedFileExtension(path string, extensions []string) bool {
 	}
 
 	return false
+}
+
+// trimSourceExtension removes a configured source extension from a module path. Unlike
+// filepath.Ext, it leaves a dotted basename such as "./user.service" intact.
+func trimSourceExtension(modulePath string, extensions []string) string {
+	for _, extension := range extensions {
+		if strings.HasSuffix(modulePath, extension) {
+			return strings.TrimSuffix(modulePath, extension)
+		}
+	}
+
+	return modulePath
 }
 
 func (parser *Parser) getBarrelDirsWithModulePaths() map[string][]string {
